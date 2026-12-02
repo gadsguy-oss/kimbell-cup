@@ -1893,6 +1893,21 @@ async function pollField(){
       }
     }
   }catch(e){}
+  /* Dec 2: pick up a crowned (or reopened) year from another phone — status, final standings, champion */
+  try{
+    const raw=await store.get(K.evt(year),true);
+    if(raw){
+      const e=JSON.parse(raw);
+      if(e && +e.year===+evt.year && (e.status!==evt.status || (e.status==='final' && (e.u||0)!==(evt.u||0)))){
+        evt.status=e.status; evt.u=e.u;
+        if(e.finalStandings) evt.finalStandings=e.finalStandings; else delete evt.finalStandings;
+        if(e.contestFinal) evt.contestFinal=e.contestFinal; else delete evt.contestFinal;
+        await loadChamps();
+        renderBoard(); renderCup(); renderAll();
+        if(document.getElementById('v-contests').classList.contains('on')) renderContests();
+      }
+    }
+  }catch(e){}
   if(document.getElementById('v-board').classList.contains('on')) renderBoard();
   checkAlerts();
 }
