@@ -1324,11 +1324,18 @@ function safeCard(o,id){
   if(Array.isArray(o.ts)) o.ts.forEach((v,i)=>{ if(i<18) c.ts[i]=+v||0; });
   c.sg=+o.sg||0; c.u=o.u||0; stripStale(c); return c;
 }
-/* Dec 2: scores entered before event day (practice/testing) never count, wherever they come from:
+/* Dec 2: scores entered before the 11:00 am tee time (practice/testing) never count, wherever they come from:
    the server, this phone's saved copy, or a phone still holding old scores in memory. */
+function roundStart(){                              // event day tee time (11:00 am); midnight if no time set
+  const d=drawCutoff(); if(!d) return 0;
+  const m=String(evt.time||'').match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if(!m) return d;
+  let h=+m[1]%12; if(/pm/i.test(m[3]||'')) h+=12;
+  return d + h*36e5 + (+m[2]||0)*6e4;
+}
 function stripStale(c){
   if(!c||!Array.isArray(c.s)) return false;
-  let cut=0; try{ cut=drawCutoff(); }catch(e){}
+  let cut=0; try{ cut=roundStart(); }catch(e){}
   if(!cut || Date.now()<cut || !evt || +evt.year!==new Date().getFullYear() || +year!==+evt.year) return false;
   c.ts=Array.isArray(c.ts)?c.ts:Array(18).fill(0);
   const gone=[];
@@ -1386,7 +1393,9 @@ async function chooseTeam(id){
   me.teams = me.teams||{}; me.teams[year]=id;
   await store.set(K.me,JSON.stringify(me),false);
   const raw=await store.get(K.card(year,id),true);
+  let srvN=0; try{ const o=raw?JSON.parse(raw):null; srvN=o&&Array.isArray(o.s)?o.s.filter(v=>typeof v==='number').length:0; }catch(e){}
   card = raw ? safeCard(JSON.parse(raw),id) : blankCard(id);
+  if(srvN > card.s.filter(v=>v!==null).length) queueSave();   // server still had pre-round scores: save the cleaned card
   let loc=null; try{ const l=localStorage.getItem(K.card(year,id)); if(l) loc=safeCard(JSON.parse(l),id); }catch(e){}
   if(loc && wbEventDay() && mergeCardInto(card,loc)) queueSave();   // event day only, so a cleared test card never comes back   // this phone had scores the server never got
   const f=card.s.findIndex(v=>v===null);
@@ -1903,7 +1912,7 @@ async function loadField(){
         if(raw){ try{ field[t.id]=safeCard(JSON.parse(raw),t.id); }catch(e){} }
       });
       if(myTeam&&card){
-        if(stripStale(card)) renderAll();
+        if(stripStale(card)){ renderAll(); queueSave(); }
         const srv=field[myTeam];
         if(srv){
           if(mergeCardInto(card,srv)) renderAll();

@@ -58,9 +58,9 @@ async function isTeam(year, team, code) {
   return Boolean(want) && norm(code) === want;
 }
 
-/* Dec 2, 2026: scores entered before event day (practice/testing) are dropped on save,
+/* Dec 2, 2026: scores entered before the 11:00 am tee time (practice/testing) are dropped on save,
    so a phone still holding old test scores can't put them back on the board. */
-const EVENT_START = { '2026': Date.UTC(2026, 11, 2, 5, 0, 0) };   // midnight Eastern, Dec 2
+const EVENT_START = { '2026': Date.UTC(2026, 11, 2, 16, 0, 0) };  // 11:00 am Eastern tee time, Dec 2
 function dropStaleScores(year, value) {
   const cut = EVENT_START[String(year)];
   if (!cut || Date.now() < cut) return value;
