@@ -1322,7 +1322,20 @@ function safeCard(o,id){
   if(Array.isArray(o.m)) c.m=[!!o.m[0],!!o.m[1]];
   if(Array.isArray(o.mh)) c.mh=[0,1].map(k=>Number.isInteger(o.mh[k])&&o.mh[k]>=0&&o.mh[k]<18&&c.m[k]?o.mh[k]:null);
   if(Array.isArray(o.ts)) o.ts.forEach((v,i)=>{ if(i<18) c.ts[i]=+v||0; });
-  c.sg=+o.sg||0; c.u=o.u||0; return c;
+  c.sg=+o.sg||0; c.u=o.u||0; stripStale(c); return c;
+}
+/* Dec 2: scores entered before event day (practice/testing) never count, wherever they come from:
+   the server, this phone's saved copy, or a phone still holding old scores in memory. */
+function stripStale(c){
+  if(!c||!Array.isArray(c.s)) return false;
+  let cut=0; try{ cut=drawCutoff(); }catch(e){}
+  if(!cut || Date.now()<cut || !evt || +evt.year!==new Date().getFullYear() || +year!==+evt.year) return false;
+  c.ts=Array.isArray(c.ts)?c.ts:Array(18).fill(0);
+  const gone=[];
+  for(let i=0;i<18;i++){ if(c.s[i]!==null && (+c.ts[i]||0)<cut){ c.s[i]=null; c.ts[i]=0; gone.push(i); } }
+  if(!gone.length) return false;
+  [0,1].forEach(k=>{ if(c.mh&&c.mh[k]!==null&&gone.includes(c.mh[k])){ c.m[k]=false; c.mh[k]=null; } });
+  c.sg=0; return true;
 }
 /* ---- Player headshots (Nov 16): img/players/<first-last>.jpg, initials if missing ---- */
 const avSlug = n => String(n||'').toLowerCase().replace(/['’.]/g,'').replace(/[^a-z]+/g,'-').replace(/^-|-$/g,'');
@@ -1646,6 +1659,7 @@ function queueSave(){
 }
 async function saveNow(){
   if(!card||isFinal()) return;
+  if(stripStale(card)) renderAll();
   const now=Date.now(); card.u=now;
   if(!Array.isArray(card.ts)) card.ts=Array(18).fill(0);
   card.s.forEach((v,i)=>{ if(v!==null && !card.ts[i]) card.ts[i]=now; else if(v===null) card.ts[i]=0; });
@@ -1889,6 +1903,7 @@ async function loadField(){
         if(raw){ try{ field[t.id]=safeCard(JSON.parse(raw),t.id); }catch(e){} }
       });
       if(myTeam&&card){
+        if(stripStale(card)) renderAll();
         const srv=field[myTeam];
         if(srv){
           if(mergeCardInto(card,srv)) renderAll();

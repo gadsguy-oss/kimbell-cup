@@ -58,6 +58,28 @@ async function isTeam(year, team, code) {
   return Boolean(want) && norm(code) === want;
 }
 
+/* Dec 2, 2026: scores entered before event day (practice/testing) are dropped on save,
+   so a phone still holding old test scores can't put them back on the board. */
+const EVENT_START = { '2026': Date.UTC(2026, 11, 2, 5, 0, 0) };   // midnight Eastern, Dec 2
+function dropStaleScores(year, value) {
+  const cut = EVENT_START[String(year)];
+  if (!cut || Date.now() < cut) return value;
+  let c; try { c = JSON.parse(value); } catch (e) { return value; }
+  if (!c || !Array.isArray(c.s)) return value;
+  const ts = Array.isArray(c.ts) ? c.ts : [];
+  const gone = [];
+  for (let i = 0; i < c.s.length && i < 18; i++) {
+    if (c.s[i] !== null && c.s[i] !== undefined && (+ts[i] || 0) < cut) { c.s[i] = null; ts[i] = 0; gone.push(i); }
+  }
+  if (!gone.length) return value;
+  c.ts = ts;
+  if (Array.isArray(c.mh)) [0, 1].forEach((k) => {
+    if (c.mh[k] !== null && gone.includes(c.mh[k])) { c.mh[k] = null; if (Array.isArray(c.m)) c.m[k] = false; }
+  });
+  c.sg = 0;
+  return JSON.stringify(c);
+}
+
 function targetOf(body) {
   const { hash, field, key } = body;
   const m = hash && /^kc:cards:(\d+)$/.exec(hash);
@@ -251,7 +273,9 @@ export default async function handler(req, res) {
 
     if (!allowed) return res.status(401).json({ error: 'code required' });
 
-    if (hash && field !== undefined) await redis(['HSET', hash, String(field), value]);
+    let out = value;
+    if (target.kind === 'team') out = dropStaleScores(target.year, value);
+    if (hash && field !== undefined) await redis(['HSET', hash, String(field), out]);
     else if (key) await redis(['SET', key, value]);
     else return res.status(400).json({ error: 'key or hash+field required' });
 
