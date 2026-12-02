@@ -1309,6 +1309,10 @@ async function saveEvent(){ evt.u=Date.now(); await store.set(K.evt(evt.year),JS
 async function loadChamps(){
   const raw=await store.get(K.champs,true);
   champs = raw ? (JSON.parse(raw)||[]) : [];
+  /* Dec 2: a champion can't come from a future year (a "2036" typo was showing as the latest winner) */
+  const n=champs.length, thisYear=new Date().getFullYear();
+  champs = champs.filter(c=>+c.year>0 && +c.year<=thisYear);
+  if(champs.length<n && store.server && store.auth && store.auth.admin) saveChamps().catch(()=>{});
 }
 async function saveChamps(){ await store.set(K.champs,JSON.stringify(champs),true); }
 
